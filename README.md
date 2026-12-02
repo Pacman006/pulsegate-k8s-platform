@@ -2,9 +2,27 @@
 
 A lightweight, production-style Kubernetes microservice pipeline built for local execution on `kind` (with AWS ECR + OIDC CI/CD).
 
+## Architecture
+
+```mermaid
+flowchart LR
+    CI["GitHub Actions<br/>pytest and Trivy"]
+    ECR["Private Amazon ECR repository"]
+    subgraph Smoke["Disposable kind cluster"]
+        API["PulseGate API<br/>Two replicas"]
+        Prom["Prometheus<br/>ServiceMonitor and EndpointSlices"]
+        Prom -->|scrapes /metrics| API
+    end
+    CI -->|publishes via AWS OIDC| ECR
+    CI -->|deploys with Helm| API
+    ECR -->|digest-pinned image| API
+```
+
 ## Verification
 
 The [verification log](docs/verification.md) records the two pre-fix test failures and the passing test suite, Trivy scan, kind autoscaling, and alert delivery.
+
+The [passing GitHub Actions run](https://github.com/Pacman006/pulsegate-k8s-platform/actions/runs/46925430958) shows the image publishing step and the kind smoke test for health, automatic discovery, and scraping of both replicas.
 
 ## Quickstart
 ```bash

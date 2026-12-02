@@ -57,3 +57,9 @@ To run the same check locally with Docker, kind, Helm, kubectl, Python 3.12, and
 ```bash
 python scripts/verify_ecr.py "$ECR_REGISTRY/pulsegate-api@$IMAGE_DIGEST" --region "$AWS_REGION"
 ```
+
+## Optional Amazon EKS staging
+
+Amazon EKS is a staging target for running PulseGate on AWS-managed Kubernetes. Deploy the CI-verified ECR image digest with the PulseGate Helm chart, then check API health, CPU-based autoscaling, Prometheus alert delivery, and a Helm rollback.
+
+The Terraform in `infra/` provisions ECR and GitHub Actions OIDC. EKS staging requires a separate cluster and worker capacity. [EKS setup guide](https://docs.aws.amazon.com/eks/latest/userguide/getting-started-eksctl.html) · [EKS pricing](https://aws.amazon.com/eks/pricing/)

@@ -3,6 +3,7 @@ replicaCount: 2
 image:
   repository: pulsegate-api
   tag: "local"
+  digest: ""
   pullPolicy: IfNotPresent
 
 service:

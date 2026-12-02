@@ -27,3 +27,15 @@ terraform -chdir=infra apply -var="github_repo=$GITHUB_REPO"
 
 The repository IDs bind AWS trust to the exact GitHub repository on `main`. For repositories that still use legacy OIDC subject claims, omit `TF_VAR_github_repository_ids`.
 Set the three Terraform outputs (`aws_oidc_role_arn`, `ecr_registry`, `aws_region`) as GitHub Actions repository variables (`AWS_OIDC_ROLE_ARN`, `ECR_REGISTRY`, `AWS_REGION`). CI runs pytest and Trivy on every push to `main`. Once all three variables are set, a passing `main` run publishes the scanned image to ECR.
+
+### Verify the published image
+
+After publishing, CI deploys the ECR digest into a disposable kind cluster. It checks `/health`, waits for Prometheus to load the ServiceMonitor, and verifies both replica targets and stored request metrics. The smoke job uploads diagnostics on failure and deletes its cluster on exit. You can rerun the smoke job independently by rerunning failed jobs in GitHub Actions.
+
+The monitoring bootstrap installs the CRDs and creates the PulseGate ServiceMonitor before starting Prometheus. The ServiceMonitor discovers the replica targets through Kubernetes EndpointSlices.
+
+To run the same check locally with Docker, kind, Helm, kubectl, Python 3.12, and AWS credentials with pull access, pass the published repository URI and digest.
+
+```bash
+python scripts/verify_ecr.py "$ECR_REGISTRY/pulsegate-api@$IMAGE_DIGEST" --region "$AWS_REGION"
+```

@@ -12,6 +12,8 @@ permissions:
 jobs:
   test-and-scan:
     runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.ecr_publish.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -48,8 +50,10 @@ jobs:
         with:
           role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
 
       - name: Push to Amazon ECR
+        id: ecr_publish
         if: steps.aws_credentials.outcome == 'success'
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
@@ -58,3 +62,46 @@ jobs:
           aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
           docker tag "pulsegate-api:$GITHUB_SHA" "$ECR_REGISTRY/pulsegate-api:$GITHUB_SHA"
           docker push "$ECR_REGISTRY/pulsegate-api:$GITHUB_SHA"
+          digest=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name pulsegate-api \
+            --image-ids "imageTag=$GITHUB_SHA" --query 'images[0].imageId.imageDigest' --output text)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  ecr-smoke:
+    needs: test-and-scan
+    if: needs.test-and-scan.outputs.image_digest != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install kind
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64 --output "$RUNNER_TEMP/kind"
+          echo "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  $RUNNER_TEMP/kind" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/kind"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Configure AWS Credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Verify published image in kind
+        env:
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          IMAGE_DIGEST: ${{ needs.test-and-scan.outputs.image_digest }}
+        run: |
+          python scripts/verify_ecr.py "$ECR_REGISTRY/pulsegate-api@$IMAGE_DIGEST" \
+            --region "$AWS_REGION" --diagnostics "$RUNNER_TEMP/ecr-smoke-diagnostics"
+      - name: Upload smoke test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ecr-smoke-diagnostics
+          path: ${{ runner.temp }}/ecr-smoke-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7

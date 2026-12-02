@@ -1,4 +1,5 @@
 .PHONY: test up deploy monitor test-load down
+MONITORING_CHART_VERSION := 94.4.0
 
 test:
 	cd app && pytest -v
@@ -16,11 +17,13 @@ deploy:
 monitor:
 	helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 	helm repo update
-	helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
-		-n monitoring --create-namespace --wait -f monitoring/alertmanager-values.yaml
+	helm show crds prometheus-community/kube-prometheus-stack --version $(MONITORING_CHART_VERSION) \
+		| kubectl apply --server-side -f -
 	kubectl wait --for=condition=Established --timeout=90s \
 		crd/servicemonitors.monitoring.coreos.com crd/prometheusrules.monitoring.coreos.com
 	helm upgrade pulsegate-api ./helm/pulsegate-api --reuse-values
+	helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+		--version $(MONITORING_CHART_VERSION) -n monitoring --create-namespace --wait -f monitoring/alertmanager-values.yaml
 	kubectl apply -f monitoring/prometheus-rule.yaml
 
 test-load:

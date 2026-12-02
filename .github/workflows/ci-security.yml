@@ -1,0 +1,60 @@
+name: PulseGate CI & Security Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Pytest
+        working-directory: app
+        run: |
+          pip install -r requirements.txt
+          pytest -v
+
+      - name: Build Docker Image
+        run: docker build -t pulsegate-api:${{ github.sha }} ./app
+
+      - name: Trivy Vulnerability Gate (Fail on CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: pulsegate-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: Configure AWS Credentials (OIDC)
+        id: aws_credentials
+        if: >-
+          github.ref == 'refs/heads/main' && github.event_name == 'push' &&
+          vars.AWS_OIDC_ROLE_ARN != '' && vars.ECR_REGISTRY != '' && vars.AWS_REGION != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Push to Amazon ECR
+        if: steps.aws_credentials.outcome == 'success'
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+          docker tag "pulsegate-api:$GITHUB_SHA" "$ECR_REGISTRY/pulsegate-api:$GITHUB_SHA"
+          docker push "$ECR_REGISTRY/pulsegate-api:$GITHUB_SHA"

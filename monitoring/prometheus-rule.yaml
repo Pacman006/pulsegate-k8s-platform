@@ -1,0 +1,31 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pulsegate-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: pulsegate.rules
+      rules:
+        - alert: PulseGateHighErrorRate
+          expr: |
+            sum(rate(pulsegate_http_requests_total{status=~"5.."}[1m]))
+            /
+            sum(rate(pulsegate_http_requests_total[1m])) > 0.05
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "PulseGate API 5xx error rate above 5%"
+            description: "More than 5% of requests failed over the last 1 minute."
+        - alert: PulseGateHighLatency
+          expr: |
+            histogram_quantile(0.95, sum(rate(pulsegate_http_request_duration_seconds_bucket[2m])) by (le)) > 0.5
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PulseGate API p95 latency above 500ms"
+            description: "95th percentile latency has exceeded 500ms for 2 minutes."

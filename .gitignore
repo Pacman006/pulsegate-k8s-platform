@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+.pulsegate-local/
+alertmanager-override*.yaml
+alertmanager-override*.yml
+webhook-override*.yaml
+webhook-override*.yml

@@ -4,14 +4,18 @@ data "aws_iam_openid_connect_provider" "existing_github" {
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
-  count           = var.create_oidc_provider ? 1 : 0
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+  count          = var.create_oidc_provider ? 1 : 0
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
 }
 
 locals {
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.existing_github[0].arn
+  github_repo_parts = split("/", var.github_repo)
+  github_oidc_repo = var.github_repository_ids == null ? var.github_repo : join("/", [
+    "${local.github_repo_parts[0]}@${var.github_repository_ids.owner}",
+    "${local.github_repo_parts[1]}@${var.github_repository_ids.repository}",
+  ])
 }
 
 resource "aws_ecr_repository" "api" {
@@ -64,7 +68,7 @@ data "aws_iam_policy_document" "github_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = ["repo:${local.github_oidc_repo}:ref:refs/heads/main"]
     }
   }
 }
@@ -85,6 +89,7 @@ data "aws_iam_policy_document" "ecr_push" {
     effect = "Allow"
     actions = [
       "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
       "ecr:CompleteLayerUpload",
       "ecr:InitiateLayerUpload",
       "ecr:PutImage",

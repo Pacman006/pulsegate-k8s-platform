@@ -18,9 +18,12 @@ make down      # Clean up local cluster
 ## AWS ECR + GitHub OIDC Bootstrap (`infra/`)
 Provision the ECR repository (with a 5-image lifecycle cap) and a least-privilege GitHub Actions OIDC role:
 ```bash
-cd infra
-terraform init
-terraform apply -var="github_repo=<OWNER>/pulsegate-k8s-platform"
+GITHUB_REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+export TF_VAR_github_repository_ids=$(gh api "repos/$GITHUB_REPO" --jq '{owner:(.owner.id|tostring),repository:(.id|tostring)}')
+terraform -chdir=infra init
+terraform -chdir=infra apply -var="github_repo=$GITHUB_REPO"
 # If your AWS account already has the GitHub OIDC provider, pass -var="create_oidc_provider=false"
 ```
+
+The repository IDs bind AWS trust to the exact GitHub repository on `main`. For repositories that still use legacy OIDC subject claims, omit `TF_VAR_github_repository_ids`.
 Set the three Terraform outputs (`aws_oidc_role_arn`, `ecr_registry`, `aws_region`) as GitHub Actions repository variables (`AWS_OIDC_ROLE_ARN`, `ECR_REGISTRY`, `AWS_REGION`). CI runs pytest and Trivy on every push to `main`. Once all three variables are set, a passing `main` run publishes the scanned image to ECR.

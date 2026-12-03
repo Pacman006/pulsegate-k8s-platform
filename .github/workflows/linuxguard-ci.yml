@@ -1,0 +1,33 @@
+name: LinuxGuard CI Validation
+
+"on":
+  push:
+    paths:
+      - 'linuxguard-rca-lab/**'
+      - '.github/workflows/linuxguard-ci.yml'
+  pull_request:
+    paths:
+      - 'linuxguard-rca-lab/**'
+      - '.github/workflows/linuxguard-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: linuxguard-rca-lab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install verification dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-venv shellcheck
+          python3 -m venv .venv
+          .venv/bin/python -m pip install pytest pyyaml
+
+      - name: Validate lab and exercise the two deliberate failures
+        run: PATH="$PWD/.venv/bin:$PATH" ./scripts/verify_ci.sh ../.github/workflows/linuxguard-ci.yml

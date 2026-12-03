@@ -1,0 +1,14 @@
+[Unit]
+Description=LinuxGuard RCA Evidence Collector for %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rca_collector.sh %i
+TimeoutStartSec=30s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+LogsDirectory=rca
+LogsDirectoryMode=0750
